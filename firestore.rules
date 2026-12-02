@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             data.age is int && data.age >= 18 && data.age <= 110 &&
+             data.publicKeyB64 is string && data.publicKeyB64.size() >= 16 && data.publicKeyB64.size() <= 512 &&
+             data.verified is bool &&
+             data.discoverable is bool &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('cityLabel' in data) || (data.cityLabel is string && data.cityLabel.size() <= 80)) &&
+             (!('approxLat' in data) || (data.approxLat is number && data.approxLat >= -90.0 && data.approxLat <= 90.0)) &&
+             (!('approxLng' in data) || (data.approxLng is number && data.approxLng >= -180.0 && data.approxLng <= 180.0)) &&
+             (!('photoDataUri' in data) || (data.photoDataUri is string && data.photoDataUri.size() <= 160000)) &&
+             (!('interests' in data) || (data.interests is list && data.interests.size() <= 8 && (data.interests.size() == 0 || (data.interests[0] is string && data.interests[0].size() <= 32)))) &&
+             (!('verificationScore' in data) || (data.verificationScore is number && data.verificationScore >= 0.0 && data.verificationScore <= 1.0)) &&
+             (!('lastVerificationId' in data) || (data.lastVerificationId is string && isValidId(data.lastVerificationId))) &&
+             (!('safetySummary' in data) || (data.safetySummary is string && data.safetySummary.size() <= 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateSettings(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.liveSafetyShareEnabled is bool &&
+             data.shareExactCityOnly is bool &&
+             data.maxDistanceKm is int && data.maxDistanceKm >= 5 && data.maxDistanceKm <= 500 &&
+             data.batteryTier in ['ECO', 'BALANCED', 'REALTIME'] &&
+             data.offlineTravelEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVerificationSubmission(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.livenessPassed is bool &&
+             data.landmarkSimilarity is number && data.landmarkSimilarity >= 0.0 && data.landmarkSimilarity <= 1.0 &&
+             data.selfieDigestSha256 is string && data.selfieDigestSha256.size() >= 16 && data.selfieDigestSha256.size() <= 128 &&
+             data.profilePhotoDigestSha256 is string && data.profilePhotoDigestSha256.size() >= 16 && data.profilePhotoDigestSha256.size() <= 128 &&
+             data.challengeSteps is list && data.challengeSteps.size() >= 1 && data.challengeSteps.size() <= 6 &&
+             data.status in ['VERIFIED', 'PENDING_REVIEW', 'REJECTED'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSwipe(data) {
+      return data.targetUserId is string && isValidId(data.targetUserId) &&
+             data.direction in ['LIKE', 'PASS', 'SUPER'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidConversation(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.type in ['DIRECT', 'GROUP'] &&
+             data.creatorId is string && isValidId(data.creatorId) &&
+             data.memberUids is list && data.memberUids.size() >= 2 && data.memberUids.size() <= 25 &&
+             (!('memberNames' in data) || (data.memberNames is map && data.memberNames.size() <= 25)) &&
+             (!('wrappedKeys' in data) || (data.wrappedKeys is map && data.wrappedKeys.size() <= 25)) &&
+             (!('lastMessagePreviewCiphertext' in data) || (data.lastMessagePreviewCiphertext is string && data.lastMessagePreviewCiphertext.size() <= 4096)) &&
+             (!('lastMessagePreviewIv' in data) || (data.lastMessagePreviewIv is string && data.lastMessagePreviewIv.size() <= 64)) &&
+             (!('lastSenderId' in data) || (data.lastSenderId is string && data.lastSenderId.size() <= 128)) &&
+             (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.conversationId is string && isValidId(data.conversationId) &&
+             data.senderId is string && data.senderId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
+             data.memberUids is list && data.memberUids.size() >= 2 && data.memberUids.size() <= 25 &&
+             data.msgType in ['TEXT', 'PHOTO', 'CALL_LOG'] &&
+             data.ciphertextB64 is string && data.ciphertextB64.size() >= 1 && data.ciphertextB64.size() <= 8192 &&
+             data.ivB64 is string && data.ivB64.size() >= 8 && data.ivB64.size() <= 64 &&
+             (!('mediaCiphertextB64' in data) || (data.mediaCiphertextB64 is string && data.mediaCiphertextB64.size() <= 200000)) &&
+             (!('mediaIvB64' in data) || (data.mediaIvB64 is string && data.mediaIvB64.size() <= 64)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCallSession(data) {
+      return data.conversationId is string && isValidId(data.conversationId) &&
+             data.callerId is string && isValidId(data.callerId) &&
+             data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 50 &&
+             data.memberUids is list && data.memberUids.size() >= 2 && data.memberUids.size() <= 25 &&
+             data.callType in ['AUDIO', 'VIDEO'] &&
+             data.status in ['RINGING', 'ACTIVE', 'ENDED'] &&
+             data.safetyCode is string && data.safetyCode.size() >= 4 && data.safetyCode.size() <= 16 &&
+             data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Public-Safe User Profiles (Zero PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || existing().discoverable == true);
+
+      // Client discovery queries MUST filter .whereEqualTo("discoverable", true)
+      allow list: if isSignedIn() && existing().discoverable == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().verified == false &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'age', 'publicKeyB64', 'verified', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'age', 'bio', 'cityLabel', 'approxLat', 'approxLng', 'publicKeyB64', 'photoDataUri', 'interests', 'verified', 'verificationScore', 'lastVerificationId', 'discoverable', 'safetySummary', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'age', 'bio', 'cityLabel', 'approxLat', 'approxLng', 'publicKeyB64', 'photoDataUri', 'interests', 'verified', 'verificationScore', 'lastVerificationId', 'discoverable', 'safetySummary', 'updatedAt']) &&
+                       (
+                         // Either verified remains unchanged, or atomically links to a newly created VerificationSubmission in the same batch
+                         incoming().verified == existing().verified ||
+                         (
+                           incoming().verified == true &&
+                           'lastVerificationId' in incoming() &&
+                           existsAfter(/databases/$(database)/documents/users/$(userId)/verifications/$(incoming().lastVerificationId))
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Owner-isolated Private Settings
+      match /private/{docId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         incoming().keys().hasAll(['userId', 'liveSafetyShareEnabled', 'shareExactCityOnly', 'maxDistanceKm', 'batteryTier', 'offlineTravelEnabled', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'liveSafetyShareEnabled', 'shareExactCityOnly', 'maxDistanceKm', 'batteryTier', 'offlineTravelEnabled', 'createdAt', 'updatedAt']) &&
+                         isValidPrivateSettings(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         isValidPrivateSettings(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['liveSafetyShareEnabled', 'shareExactCityOnly', 'maxDistanceKm', 'batteryTier', 'offlineTravelEnabled', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      // Owner-isolated Selfie Verification Submissions
+      match /verifications/{verificationId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(verificationId) &&
+                         incoming().keys().hasAll(['userId', 'livenessPassed', 'landmarkSimilarity', 'selfieDigestSha256', 'profilePhotoDigestSha256', 'challengeSteps', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'livenessPassed', 'landmarkSimilarity', 'selfieDigestSha256', 'profilePhotoDigestSha256', 'challengeSteps', 'status', 'createdAt']) &&
+                         isValidVerificationSubmission(incoming());
+        // Verification submissions are immutable audit records
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(verificationId);
+      }
+
+      // Owner-isolated Swipe Decisions
+      match /swipes/{targetUserId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(targetUserId) &&
+                         incoming().targetUserId == targetUserId &&
+                         incoming().keys().hasAll(['targetUserId', 'direction', 'createdAt']) &&
+                         incoming().keys().hasOnly(['targetUserId', 'direction', 'createdAt']) &&
+                         isValidSwipe(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(targetUserId);
+      }
+    }
+
+    // E2EE Conversations (1:1 and Group Chats)
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) && request.auth.uid in existing().memberUids;
+      // Client queries MUST include .whereArrayContains("memberUids", uid)
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       incoming().creatorId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['title', 'type', 'creatorId', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'type', 'creatorId', 'memberUids', 'memberNames', 'wrappedKeys', 'lastMessagePreviewCiphertext', 'lastMessagePreviewIv', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().type == existing().type &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Member updates last message metadata (members unchanged)
+                         (
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreviewCiphertext', 'lastMessagePreviewIv', 'lastSenderId', 'lastMessageAt', 'updatedAt'])
+                         ) ||
+                         // Action 2: Creator updates group title, members, or wrapped keys
+                         (
+                           request.auth.uid == existing().creatorId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'memberUids', 'memberNames', 'wrappedKeys', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(conversationId) && request.auth.uid == existing().creatorId;
+
+      // E2EE Messages & Photo Shares (denormalized memberUids for O(1) list enforcement)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && request.auth.uid in existing().memberUids;
+        // Client queries MUST include .whereArrayContains("memberUids", uid)
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         incoming().conversationId == conversationId &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'memberUids', 'msgType', 'ciphertextB64', 'ivB64', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'memberUids', 'msgType', 'ciphertextB64', 'ivB64', 'mediaCiphertextB64', 'mediaIvB64', 'createdAt']) &&
+                         isValidMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
+      }
+
+      // Free Encrypted Audio/Video Call Sessions
+      match /calls/{callId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(callId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(callId) &&
+                         incoming().conversationId == conversationId &&
+                         incoming().callerId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['conversationId', 'callerId', 'callerName', 'memberUids', 'callType', 'status', 'safetyCode', 'durationSec', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'callerId', 'callerName', 'memberUids', 'callType', 'status', 'safetyCode', 'durationSec', 'createdAt', 'updatedAt']) &&
+                         isValidCallSession(incoming()) &&
+                         exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(callId) &&
+                         isValidCallSession(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         existing().status != 'ENDED' &&
+                         incoming().conversationId == existing().conversationId &&
+                         incoming().callerId == existing().callerId &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSec', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

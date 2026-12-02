@@ -1,0 +1,6 @@
+{
+  "name": "Kindred",
+  "description": "Free, privacy-first social discovery with end-to-end encrypted messaging and calls, group chats, photo verification, real-time location safety, and offline travel mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

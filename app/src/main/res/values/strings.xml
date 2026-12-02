@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Kindred</string>
+    <string name="tagline_free_private">Zero paywalls. End-to-end encrypted. Globally offline-ready.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_verify">Verify</string>
+    <string name="nav_safety">Safety</string>
+    <string name="offline_banner_title">Offline Travel Mode Active</string>
+    <string name="offline_banner_subtitle">Browsing cached profiles and queueing encrypted messages for sync.</string>
+    <string name="verified_badge_label">Live Selfie Verified</string>
+    <string name="free_forever_badge">100% Free Messaging &amp; Calls</string>
+    <string name="e2ee_locked_label">End-to-End Encrypted</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

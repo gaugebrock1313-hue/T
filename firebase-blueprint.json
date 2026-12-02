@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe discovery and E2EE public key profile without PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the profile owner." },
+        "displayName": { "type": "string", "description": "Public display name (2-40 chars)." },
+        "age": { "type": "integer", "description": "User age (18-110)." },
+        "bio": { "type": "string", "description": "Short bio (0-300 chars)." },
+        "cityLabel": { "type": "string", "description": "Approximate city or region label." },
+        "approxLat": { "type": "number", "description": "Privacy-fuzzed approximate latitude." },
+        "approxLng": { "type": "number", "description": "Privacy-fuzzed approximate longitude." },
+        "publicKeyB64": { "type": "string", "description": "Base64 X.509 ECDH P-256 public key for E2EE." },
+        "photoDataUri": { "type": "string", "description": "Compressed profile photo data URI." },
+        "interests": { "type": "array", "description": "Bounded list of up to 8 interest tags." },
+        "verified": { "type": "boolean", "description": "True when real-time selfie verification passed." },
+        "verificationScore": { "type": "number", "description": "Confidence score from facial landmark verification (0.0-1.0)." },
+        "lastVerificationId": { "type": "string", "description": "Reference ID of the latest verification record." },
+        "discoverable": { "type": "boolean", "description": "Whether the profile appears in discovery." },
+        "safetySummary": { "type": "string", "description": "Optional safety/travel status note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "age", "publicKeyB64", "verified", "discoverable", "createdAt", "updatedAt"]
+    },
+    "UserPrivateSettings": {
+      "title": "UserPrivateSettings",
+      "description": "Owner-only privacy, real-time location safety, and battery settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "liveSafetyShareEnabled": { "type": "boolean" },
+        "shareExactCityOnly": { "type": "boolean" },
+        "maxDistanceKm": { "type": "integer" },
+        "batteryTier": { "type": "string", "enum": ["ECO", "BALANCED", "REALTIME"] },
+        "offlineTravelEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "liveSafetyShareEnabled", "shareExactCityOnly", "maxDistanceKm", "batteryTier", "offlineTravelEnabled", "createdAt", "updatedAt"]
+    },
+    "VerificationSubmission": {
+      "title": "VerificationSubmission",
+      "description": "Real-time selfie liveness and facial geometry verification record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "livenessPassed": { "type": "boolean" },
+        "landmarkSimilarity": { "type": "number" },
+        "selfieDigestSha256": { "type": "string" },
+        "profilePhotoDigestSha256": { "type": "string" },
+        "challengeSteps": { "type": "array" },
+        "status": { "type": "string", "enum": ["VERIFIED", "PENDING_REVIEW", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "livenessPassed", "landmarkSimilarity", "selfieDigestSha256", "profilePhotoDigestSha256", "challengeSteps", "status", "createdAt"]
+    },
+    "SwipeRecord": {
+      "title": "SwipeRecord",
+      "description": "User's swipe decision on a target profile.",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "direction": { "type": "string", "enum": ["LIKE", "PASS", "SUPER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "direction", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "E2EE 1:1 or group chat metadata and wrapped session keys.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["DIRECT", "GROUP"] },
+        "creatorId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "wrappedKeys": { "type": "object" },
+        "lastMessagePreviewCiphertext": { "type": "string" },
+        "lastMessagePreviewIv": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "creatorId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "End-to-end encrypted text, photo, or call log message.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "msgType": { "type": "string", "enum": ["TEXT", "PHOTO", "CALL_LOG"] },
+        "ciphertextB64": { "type": "string" },
+        "ivB64": { "type": "string" },
+        "mediaCiphertextB64": { "type": "string" },
+        "mediaIvB64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "senderName", "memberUids", "msgType", "ciphertextB64", "ivB64", "createdAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Free encrypted audio/video call session log and signaling state.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "callType": { "type": "string", "enum": ["AUDIO", "VIDEO"] },
+        "status": { "type": "string", "enum": ["RINGING", "ACTIVE", "ENDED"] },
+        "safetyCode": { "type": "string" },
+        "durationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "callerId", "callerName", "memberUids", "callType", "status", "safetyCode", "durationSec", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe discovery profiles with ECDH public keys."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateSettings" },
+      "description": "Owner-isolated privacy, location safety, and notification settings."
+    },
+    "/users/{userId}/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationSubmission" },
+      "description": "Owner-isolated selfie liveness & facial geometry verification records."
+    },
+    "/users/{userId}/swipes/{targetUserId}": {
+      "schema": { "$ref": "#/entities/SwipeRecord" },
+      "description": "Owner-isolated swipe history."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "E2EE 1:1 and group conversation containers."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "E2EE messages and encrypted shared photos."
+    },
+    "/conversations/{conversationId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Free encrypted voice/video call sessions."
+    }
+  }
+}
